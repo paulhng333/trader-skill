@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Trader</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --karte: #ffffff; --text: #1d1d1f; --leise: #6e6e73; --linie: rgba(0,0,0,.08);
+    --akzent: #0071e3; --plus: #1a7f37; --minus: #c9342b; --warn: #b25000; --schatten: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+    font: 100%/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text); background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --karte: #1c1c1e; --text: #f5f5f7; --leise: #98989d; --linie: rgba(255,255,255,.1);
+            --akzent: #2997ff; --plus: #30d158; --minus: #ff453a; --warn: #ff9f0a; --schatten: none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  .zahl { font-variant-numeric: tabular-nums; }
+
+  /* Typografie: Abstand und Zeilenhöhe hängen an der Größe */
+  h1 { font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.02em; font-weight: 700; margin: 0; }
+  h2 { font-size: 1.25rem; line-height: 1.2; letter-spacing: -0.012em; font-weight: 600; margin: 2.5rem 0 .875rem; }
+  .klein { font-size: .8125rem; line-height: 1.4; letter-spacing: .005em; color: var(--leise); }
+  .winzig { font-size: .75rem; line-height: 1.35; letter-spacing: .01em; color: var(--leise); }
+
+  header { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .pille { font-size: .75rem; letter-spacing: .01em; font-weight: 600; padding: .2rem .6rem; border-radius: 999px;
+           background: var(--linie); color: var(--leise); }
+  .status { margin-left: auto; color: var(--text); }
+  .status.wartet { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+  .status.laeuft { background: color-mix(in srgb, var(--plus) 14%, transparent); color: var(--plus); }
+
+  .held { margin-top: 2rem; }
+  .kapital { font-size: clamp(2.75rem, 8vw, 4.25rem); line-height: 1.02; letter-spacing: -0.03em; font-weight: 700; }
+  .veraenderung { font-size: 1.0625rem; font-weight: 600; margin-top: .25rem; }
+  .plus { color: var(--plus); } .minus { color: var(--minus); }
+  svg.kurve { width: 100%; height: 9rem; margin-top: 1.25rem; display: block; overflow: visible; }
+
+  .karte { background: var(--karte); border-radius: 1.125rem; box-shadow: var(--schatten); padding: 1.125rem 1.25rem; }
+  .entscheidung { margin-top: 1.75rem; border: 1.5px solid var(--warn); }
+  .entscheidung p { margin: .25rem 0 1rem; }
+  .knoepfe { display: flex; gap: .75rem; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; font-size: 1.0625rem; padding: .75rem 1.75rem; border-radius: 999px;
+           border: 0; cursor: pointer; min-width: 8rem; }
+  button.haupt { background: var(--akzent); color: #fff; }
+  button.neben { background: var(--linie); color: var(--text); }
+  button:active { opacity: .7; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  .werte { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; margin-top: 1.75rem; }
+  .wert b { display: block; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.015em; }
+
+  .agenten { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .75rem; }
+  .agent .kopf { display: flex; justify-content: space-between; align-items: baseline; }
+  .agent .name { font-weight: 600; font-size: 1.0625rem; letter-spacing: -0.008em; }
+  .agent .bilanz { font-weight: 600; }
+  .agent.gefeuert { opacity: .5; }
+  .punkt { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; margin-right: .35rem; background: var(--leise); }
+  .punkt.aktiv { background: var(--plus); } .punkt.gefeuert { background: var(--minus); } .punkt.wartet_auf_kapital { background: var(--warn); }
+
+  .position { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; }
+  .position + .position { margin-top: .75rem; }
+  .balken { grid-column: 1 / -1; height: .375rem; border-radius: 999px; background: var(--linie); position: relative; margin-top: .375rem; }
+  .balken i { position: absolute; top: -.1875rem; width: .75rem; height: .75rem; border-radius: 50%; background: var(--akzent);
+              transform: translateX(-50%); }
+  .balken .einstieg { position: absolute; top: -.125rem; width: 2px; height: .625rem; background: var(--leise); }
+  .balken-legende { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+
+  .journal { list-style: none; padding: 0; margin: 0; }
+  .journal li { padding: .75rem 0; border-top: 1px solid var(--linie); }
+  .journal li:first-child { border-top: 0; padding-top: 0; }
+  .journal .detail { margin-top: .25rem; white-space: pre-wrap; }
+  .leer { color: var(--leise); }
+  footer { margin-top: 3rem; text-align: center; }
+  @media (prefers-reduced-motion: no-preference) { button { transition: opacity .1s linear; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const DATEN = /*__DATEN__*/null;
+
+const app = document.getElementById("app");
+const euro = (x, vz) => {
+  const s = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(Math.abs(x));
+  return vz ? (x >= 0 ? "+" : "−") + s : (x < 0 ? "−" : "") + s;
+};
+const kurs = x => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR",
+  maximumFractionDigits: x >= 1 ? 2 : 6 }).format(x);
+const uhr = ts => new Date(ts * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function el(tag, klasse, text) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+function anhaengen(eltern, ...kinder) { kinder.forEach(k => k && eltern.appendChild(k)); return eltern; }
+
+function kurve(verlauf, start) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "kurve");
+  svg.setAttribute("viewBox", "0 0 600 140");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Verlauf des Kapitals");
+  const punkte = verlauf.length > 1 ? verlauf : [verlauf[0], { ...verlauf[0], zeit: verlauf[0].zeit + 1 }];
+  const werte = punkte.map(p => p.kapital).concat([start]);
+  let min = Math.min(...werte), max = Math.max(...werte);
+  if (max - min < 0.01) { min -= 0.5; max += 0.5; }
+  const pad = (max - min) * 0.12; min -= pad; max += pad;
+  const t0 = punkte[0].zeit, t1 = punkte[punkte.length - 1].zeit || t0 + 1;
+  const x = t => ((t - t0) / Math.max(t1 - t0, 1)) * 600;
+  const y = v => 140 - ((v - min) / (max - min)) * 140;
+  const linie = punkte.map((p, i) => (i ? "L" : "M") + x(p.zeit).toFixed(1) + " " + y(p.kapital).toFixed(1)).join(" ");
+  const farbe = punkte[punkte.length - 1].kapital >= start ? "var(--plus)" : "var(--minus)";
+  const flaeche = document.createElementNS(ns, "path");
+  flaeche.setAttribute("d", linie + ` L600 140 L0 140 Z`);
+  flaeche.setAttribute("fill", farbe); flaeche.setAttribute("opacity", "0.08");
+  const basis = document.createElementNS(ns, "line");
+  Object.entries({ x1: 0, x2: 600, y1: y(start), y2: y(start), stroke: "var(--leise)", "stroke-dasharray": "3 4",
+    "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: .6 }).forEach(([k, v]) => basis.setAttribute(k, v));
+  const pfad = document.createElementNS(ns, "path");
+  Object.entries({ d: linie, fill: "none", stroke: farbe, "stroke-width": 2, "stroke-linejoin": "round",
+    "vector-effect": "non-scaling-stroke" }).forEach(([k, v]) => pfad.setAttribute(k, v));
+  svg.append(flaeche, basis, pfad);
+  return svg;
+}
+
+function antwortSenden(wahl, knoepfe, hinweis, schluessel) {
+  const e = DATEN.einstellungen;
+  knoepfe.forEach(b => b.disabled = true);
+  hinweis.textContent = "Wird gesendet …";
+  fetch(`${e.ntfy_server}/${e.ntfy_kanal}-antwort`, { method: "POST", body: wahl })
+    .then(r => { if (!r.ok) throw new Error(r.status); })
+    .then(() => {
+      localStorage.setItem(schluessel, wahl);
+      hinweis.textContent = `„${wahl === "weiter" ? "Weiter" : "Stopp"}“ gesendet – wird in der nächsten Runde übernommen. Sofort: im Chat „${wahl}“ tippen.`;
+    })
+    .catch(() => {
+      knoepfe.forEach(b => b.disabled = false);
+      hinweis.textContent = `Senden hat nicht geklappt. Tippe im Chat einfach „${wahl}“.`;
+    });
+}
+
+function zeichnen(d) {
+  const e = d.einstellungen;
+  const agentNr = id => (d.agenten.find(a => a.id === id) || {}).nr;
+  const statusText = { laeuft: "Läuft", wartet: "Wartet auf dich", gestoppt: "Gestoppt", spielende: "Spielende" };
+
+  // Kopf
+  const kopf = el("header");
+  anhaengen(kopf, el("h1", "", "Trader"), el("span", "pille", "Spielgeld"),
+    el("span", `pille status ${d.status}`, statusText[d.status] || d.status));
+  const meta = el("div", "winzig", `Runde ${d.runde} · aktualisiert ${uhr(d.aktualisiert)} · lädt alle 30 s neu`);
+  meta.style.marginTop = ".375rem";
+
+  // Kapital
+  const diff = d.gesamt - e.startkapital;
+  const held = el("section", "held");
+  anhaengen(held,
+    el("div", "klein", "Kapital"),
+    el("div", "kapital zahl", euro(d.gesamt)),
+    el("div", `veraenderung zahl ${diff >= 0 ? "plus" : "minus"}`,
+       `${euro(diff, true)} (${(diff / e.startkapital * 100).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %) seit Start`),
+    el("div", "klein zahl", `Frei ${euro(d.kapital_frei)} · Start ${euro(e.startkapital)} · Einsatz ${euro(e.einsatz)} pro Trade`),
+    kurve(d.verlauf, e.startkapital));
+
+  // Entscheidung
+  let entscheidung = null;
+  if (d.status === "wartet" && d.offene_antwort) {
+    const schluessel = "trader-antwort-" + d.offene_antwort.seit;
+    const wer = d.ausstehende_klone.map(id => "Agent " + agentNr(id)).join(", ");
+    entscheidung = el("section", "karte entscheidung");
+    const hinweis = el("div", "winzig");
+    const weiter = el("button", "haupt", "Weiter");
+    const stopp = el("button", "neben", "Stopp");
+    anhaengen(entscheidung, el("h2", "", "Gewinn gesichert"),
+      el("p", "", `${wer} ${d.ausstehende_klone.length > 1 ? "haben" : "hat"} Gewinn gemacht. Weiter traden oder stoppen? ` +
+                  `Bei „Weiter“ klont sich jeder Gewinner, bei „Stopp“ wird alles verkauft.`),
+      anhaengen(el("div", "knoepfe"), weiter, stopp), hinweis);
+    entscheidung.querySelector("h2").style.marginTop = "0";
+    weiter.onclick = () => antwortSenden("weiter", [weiter, stopp], hinweis, schluessel);
+    stopp.onclick = () => antwortSenden("stopp", [weiter, stopp], hinweis, schluessel);
+    const schon = localStorage.getItem(schluessel);
+    if (schon) {
+      [weiter, stopp].forEach(b => b.disabled = true);
+      hinweis.textContent = `„${schon}“ ist gesendet – wird in der nächsten Runde übernommen.`;
+    }
+  }
+
+  // Werte
+  const abg = d.abgeschlossen;
+  const gewonnen = abg.filter(t => t.ergebnis > 0).length;
+  const werte = el("section", "werte");
+  [["Aktive Agenten", d.agenten.filter(a => a.status === "aktiv").length],
+   ["Trades", abg.length],
+   ["Trefferquote", abg.length ? Math.round(gewonnen / abg.length * 100) + " %" : "–"],
+   ["Gefeuert", d.agenten.filter(a => a.status === "gefeuert").length]]
+    .forEach(([name, wert]) => anhaengen(werte, anhaengen(el("div", "karte wert"), el("b", "zahl", String(wert)), el("span", "klein", name))));
+
+  // Agenten
+  const rang = { aktiv: 0, wartet_auf_kapital: 1, gefeuert: 2 };
+  const mitPos = new Set(d.positionen.map(p => p.agent));
+  const agenten = el("div", "agenten");
+  [...d.agenten].sort((a, b) => rang[a.status] - rang[b.status] || a.nr - b.nr).forEach(a => {
+    const k = el("article", `karte agent ${a.status}`);
+    const zustand = a.status === "aktiv" ? (mitPos.has(a.id) ? "in Position" : "sucht Einstieg")
+                  : a.status === "gefeuert" ? "gefeuert" : "wartet auf Kapital";
+    const kopfzeile = el("div", "kopf");
+    const name = el("span", "name"); anhaengen(name, el("span", `punkt ${a.status}`), document.createTextNode(`Agent ${a.nr}`));
+    anhaengen(kopfzeile, name, el("span", `bilanz zahl ${a.bilanz >= 0 ? "plus" : "minus"}`, euro(a.bilanz, true)));
+    anhaengen(k, kopfzeile,
+      el("div", "", `${(d.stile[a.stil] || a.stil)} · ${a.coin}`),
+      el("div", "klein", zustand + (a.eltern ? ` · Klon von Agent ${agentNr(a.eltern)} · Gen. ${a.generation}` : "")),
+      el("div", "winzig zahl", `${a.trades} Trades · ${a.gewinne} Gewinne · ${a.abgewartet}× abgewartet`));
+    agenten.appendChild(k);
+  });
+
+  // Positionen
+  const positionen = el("section", "karte");
+  if (!d.positionen.length) positionen.appendChild(el("div", "leer", "Gerade keine offenen Positionen."));
+  d.positionen.forEach(p => {
+    const jetzt = d.letzte_kurse[p.coin] || p.einstieg;
+    const anteil = v => Math.min(100, Math.max(0, (v - p.stop) / (p.ziel - p.stop) * 100));
+    const zeile = el("div", "position");
+    const balken = el("div", "balken");
+    const marke = el("i"); marke.style.left = anteil(jetzt) + "%";
+    const einstieg = el("span", "einstieg"); einstieg.style.left = anteil(p.einstieg) + "%";
+    anhaengen(balken, einstieg, marke);
+    anhaengen(zeile,
+      el("div", "", `Agent ${agentNr(p.agent)} · ${p.coin}`),
+      el("div", `zahl ${jetzt >= p.einstieg ? "plus" : "minus"}`, kurs(jetzt)),
+      el("div", "klein zahl", `Kauf ${kurs(p.einstieg)} · seit ${uhr(p.zeit)}`),
+      el("div", "klein zahl", euro(p.einsatz)),
+      balken,
+      anhaengen(el("div", "balken-legende winzig zahl"), el("span", "", "Stop " + kurs(p.stop)), el("span", "", "Ziel " + kurs(p.ziel))));
+    positionen.appendChild(zeile);
+  });
+
+  // Journal
+  const journal = el("ul", "journal");
+  const eintraege = [...d.journal].reverse().slice(0, 40);
+  if (!eintraege.length) journal.appendChild(el("li", "leer", "Noch keine Einträge."));
+  eintraege.forEach(j => {
+    const li = el("li");
+    anhaengen(li, el("div", "winzig zahl", uhr(j.zeit)), el("div", "", j.text));
+    if (j.begruendung) li.appendChild(el("div", "detail klein", "Chart: " + j.begruendung));
+    if (j.news) li.appendChild(el("div", "detail klein", "News: " + j.news));
+    journal.appendChild(li);
+  });
+
+  anhaengen(app, kopf, meta, held, entscheidung, werte,
+    el("h2", "", "Agenten"), agenten,
+    el("h2", "", "Offene Positionen"), positionen,
+    el("h2", "", "Journal"), anhaengen(el("section", "karte"), journal),
+    el("footer", "winzig", "Spielgeld-Simulation mit echten Kursen. Keine echten Trades, keine Anlageberatung."));
+}
+
+if (!DATEN) {
+  anhaengen(app, el("h1", "", "Trader"), el("p", "leer", "Noch kein Spiel. Im Chat „start“ tippen."));
+} else {
+  zeichnen(DATEN);
+  const y = sessionStorage.getItem("trader-scroll");
+  if (y) window.scrollTo(0, +y);
+  setTimeout(() => { sessionStorage.setItem("trader-scroll", String(window.scrollY)); location.reload(); }, 30000);
+}
+</script>
+</body>
+</html>
